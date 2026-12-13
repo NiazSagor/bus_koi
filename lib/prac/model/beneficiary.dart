@@ -18,10 +18,15 @@ class Beneficiary {
   });
 
   factory Beneficiary.fromJson(Map<String, dynamic> json) {
-    final addressMap = json['address'] as Map<String, dynamic>?;
-    final formattedAddress = addressMap != null
-        ? '${addressMap['street'] ?? ''}, ${addressMap['city'] ?? ''}'
-        : '';
+    final rawAddressMap = json['address'];
+    String formattedAddress = '';
+    if (rawAddressMap is Map<String, dynamic>) {
+      formattedAddress =
+          '${rawAddressMap['street'] ?? ''}, ${rawAddressMap['city'] ?? ''}';
+    } else if (rawAddressMap is String) {
+      formattedAddress = rawAddressMap;
+    }
+
     return Beneficiary(
       id: json['id'],
       name: json['name'],
@@ -29,6 +34,16 @@ class Beneficiary {
       phone: json['phone'],
       address: formattedAddress,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'email': email,
+      'phone': phone,
+      'address': address,
+    };
   }
 }
 
@@ -55,5 +70,19 @@ Future<Beneficiary> fetchBeneficiary(int id) async {
     return Beneficiary.fromJson(jsonDecode(response.body));
   } else {
     throw Exception('Failed to load beneficiary');
+  }
+}
+
+Future<Beneficiary> createBeneficiary(Beneficiary beneficiary) async {
+  final url = Uri.parse('https://jsonplaceholder.typicode.com/users');
+  final response = await http.post(
+    url,
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode(beneficiary.toJson()),
+  );
+  if (response.statusCode == 201) {
+    return Beneficiary.fromJson(jsonDecode(response.body));
+  } else {
+    throw Exception('Failed to create beneficiary');
   }
 }

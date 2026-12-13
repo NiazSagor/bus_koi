@@ -1,4 +1,5 @@
-import 'package:bus_koi/prac/model/Beneficiary.dart';
+import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/ui/add_beneficiary_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'beneficiary_details_screen.dart';
@@ -45,6 +46,10 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Beneficiary List')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _goToAddBeneficiary,
+        child: const Icon(Icons.add),
+      ),
       body: _buildBody(),
     );
   }
@@ -92,5 +97,17 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
         );
       },
     );
+  }
+
+  Future<void> _goToAddBeneficiary() async {
+    final benficiary = await Navigator.push<Beneficiary>(
+      context,
+      MaterialPageRoute(builder: (context) => AddBeneficiaryScreen()),
+    );
+
+    if (!mounted || benficiary == null) return;
+    setState(() {
+      _beneficiaries.insert(0, benficiary);
+    });
   }
 }

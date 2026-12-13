@@ -1,0 +1,187 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bus_koi/prac/ui/beneficiary_list_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeHttpClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => _FakeHttpClientRequest(200, '[]');
+
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async => _FakeHttpClientRequest(
+    201,
+    jsonEncode({
+      'id': 11,
+      'name': 'Alice',
+      'email': 'alice@example.com',
+      'phone': '123456',
+      'address': '123 Main St',
+    }),
+  );
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    if (method.toUpperCase() == 'POST') {
+      return postUrl(url);
+    }
+    return getUrl(url);
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHttpClientRequest implements HttpClientRequest {
+  _FakeHttpClientRequest(this.statusCode, this.responseBody);
+
+  final int statusCode;
+  final String responseBody;
+
+  @override
+  final HttpHeaders headers = _FakeHttpHeaders();
+
+  @override
+  Encoding encoding = utf8;
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  int maxRedirects = 5;
+
+  @override
+  bool persistentConnection = true;
+
+  @override
+  bool bufferOutput = true;
+
+  @override
+  int contentLength = -1;
+
+  @override
+  void add(List<int> data) {}
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {
+    await stream.drain<void>();
+  }
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _FakeHttpClientResponse(statusCode, responseBody);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHttpHeaders implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  void add(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  void forEach(void Function(String name, List<String> values) action) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _FakeHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  _FakeHttpClientResponse(this.statusCode, this.body);
+
+  @override
+  final int statusCode;
+  final String body;
+
+  @override
+  int get contentLength => utf8.encode(body).length;
+
+  @override
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
+
+  @override
+  bool get isRedirect => false;
+
+  @override
+  bool get persistentConnection => false;
+
+  @override
+  String get reasonPhrase => '';
+
+  @override
+  List<RedirectInfo> get redirects => const [];
+
+  @override
+  HttpHeaders get headers => _FakeHttpHeaders();
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream<List<int>>.fromIterable([utf8.encode(body)]).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  testWidgets('Adding a beneficiary pops back and inserts into list', (
+    tester,
+  ) async {
+    await HttpOverrides.runZoned(() async {
+      await tester.pumpWidget(MaterialApp(home: BeneficiaryListScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Alice');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'alice@example.com',
+      );
+      await tester.enterText(find.widgetWithText(TextFormField, 'Phone'), '123456');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Address'),
+        '123 Main St',
+      );
+
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      if (find.byType(SnackBar).evaluate().isNotEmpty) {
+        final snackBarText = tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byType(SnackBar),
+                matching: find.byType(Text),
+              ),
+            )
+            .data;
+        fail('Unexpected SnackBar: $snackBarText');
+      }
+
+      expect(find.text('Beneficiary List'), findsOneWidget);
+      expect(find.text('Alice'), findsOneWidget);
+    }, createHttpClient: (_) => _FakeHttpClient());
+  });
+}
