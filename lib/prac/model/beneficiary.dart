@@ -47,8 +47,13 @@ class Beneficiary {
   }
 }
 
-Future<List<Beneficiary>> fetchBeneficiaries() async {
-  final url = Uri.parse('https://jsonplaceholder.typicode.com/users');
+Future<List<Beneficiary>> fetchBeneficiaries({
+  int limit = 5,
+  int page = 1,
+}) async {
+  final url = Uri.parse(
+    'https://jsonplaceholder.typicode.com/users?_page=$page&_limit=$limit',
+  );
   final response = await http
       .get(url, headers: {'Accept': 'application/json'})
       .timeout(const Duration(seconds: 10));
@@ -109,7 +114,6 @@ Future<Beneficiary> updateBeneficiary(Beneficiary beneficiary) async {
   }
 }
 
-
 Future<void> deleteBeneficiary(int id) async {
   final url = Uri.parse('https://jsonplaceholder.typicode.com/users/$id');
 
@@ -118,6 +122,8 @@ Future<void> deleteBeneficiary(int id) async {
       .timeout(const Duration(seconds: 10));
 
   if (response.statusCode != 200 && response.statusCode != 204) {
-    throw Exception('Failed to delete beneficiary (Status: ${response.statusCode})');
+    throw Exception(
+      'Failed to delete beneficiary (Status: ${response.statusCode})',
+    );
   }
 }

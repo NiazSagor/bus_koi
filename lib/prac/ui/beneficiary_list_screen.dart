@@ -10,15 +10,21 @@ class BeneficiaryListScreen extends StatefulWidget {
 }
 
 class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
+  static const int _pageSize = 5;
   List<Beneficiary> _beneficiaries = [];
-  bool _isLoading = false;
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  int _currentPage = 1;
   String? _error;
 
+  final _scrollController = ScrollController();
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -26,7 +32,66 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
   @override
   void initState() {
     super.initState();
-    _loadBeneficiaries();
+    _scrollController.addListener(_onScroll);
+    _loadInitialBeneficiaries();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 100) {
+      _loadMoreBeneficiaries();
+    }
+  }
+
+  Future<void> _loadInitialBeneficiaries() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _currentPage = 1;
+      _hasMore = true;
+    });
+
+    try {
+      final list = await fetchBeneficiaries(limit: _pageSize, page: 1);
+      if (!mounted) return;
+      setState(() {
+        _beneficiaries = list;
+        _hasMore = list.length == _pageSize;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMoreBeneficiaries() async {
+    if (_isLoading || _isLoadingMore || !_hasMore) return;
+    if (_searchQuery.trim().isNotEmpty) return;
+
+    setState(() {
+      _isLoadingMore = true;
+    });
+
+    final nextPage = _currentPage + 1;
+    try {
+      final moreItems = await fetchBeneficiaries(
+        page: nextPage,
+        limit: _pageSize,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _currentPage = nextPage;
+        _beneficiaries.addAll(moreItems);
+        _hasMore = moreItems.length == _pageSize;
+        _isLoadingMore = false;
+      });
+    } catch (e) {}
   }
 
   Future<void> _loadBeneficiaries() async {
@@ -120,7 +185,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
             Text(_error!),
             const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: _loadBeneficiaries,
+              onPressed: _loadInitialBeneficiaries,
               child: const Text('Retry'),
             ),
           ],
@@ -138,10 +203,39 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
       return Center(child: Text("No matches for $_searchQuery"));
     }
 
+    final showFooter = _searchQuery.trim().isEmpty;
+
     return ListView.builder(
+      controller: _scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: filtered.length,
+      itemCount: filtered.length + (showFooter ? 1 : 0),
       itemBuilder: (context, index) {
+        if (showFooter && index == filtered.length) {
+          if (_isLoadingMore) {
+            return const Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (_hasMore) {
+            return Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: _loadMoreBeneficiaries,
+                  child: const Text("Load More"),
+                ),
+              ),
+            );
+          }
+
+          return const Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Center(child: Text("No more beneficiaries")),
+          );
+        }
+
         final p = filtered[index];
         return ListTile(
           key: ValueKey(p.id),
