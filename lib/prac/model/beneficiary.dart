@@ -108,3 +108,16 @@ Future<Beneficiary> updateBeneficiary(Beneficiary beneficiary) async {
     throw Exception("");
   }
 }
+
+
+Future<void> deleteBeneficiary(int id) async {
+  final url = Uri.parse('https://jsonplaceholder.typicode.com/users/$id');
+
+  final response = await http
+      .delete(url, headers: {'Accept': 'application/json'})
+      .timeout(const Duration(seconds: 10));
+
+  if (response.statusCode != 200 && response.statusCode != 204) {
+    throw Exception('Failed to delete beneficiary (Status: ${response.statusCode})');
+  }
+}

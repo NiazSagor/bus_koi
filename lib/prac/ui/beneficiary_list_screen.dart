@@ -87,7 +87,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
           title: Text(p.name),
           subtitle: Text(p.address),
           onTap: () async {
-            final updated = await Navigator.push<Beneficiary>(
+            final updated = await Navigator.push<BeneficiaryDetailResult>(
               context,
               MaterialPageRoute(
                 builder: (context) => BeneficiaryDetailsScreen(id: p.id),
@@ -97,11 +97,15 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
             if (!mounted || updated == null) return;
 
             setState(() {
-              final index = _beneficiaries.indexWhere(
-                (b) => b.id == updated.id,
-              );
-              if (index != -1) {
-                _beneficiaries[index] = updated;
+              if (updated.deleted) {
+                _beneficiaries.removeWhere((b) => b.id == updated.updated!.id);
+              } else if (updated.updated != null) {
+                final index = _beneficiaries.indexWhere(
+                  (b) => b.id == updated.updated!.id,
+                );
+                if (index != -1) {
+                  _beneficiaries[index] = updated.updated!;
+                }
               }
             });
           },
