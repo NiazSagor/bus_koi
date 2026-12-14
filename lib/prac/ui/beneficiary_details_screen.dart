@@ -1,10 +1,11 @@
 import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/ui/edit_beneficiary_screen.dart';
 import 'package:flutter/material.dart';
 
 class BeneficiaryDetailsScreen extends StatefulWidget {
   final int id;
 
-  const BeneficiaryDetailsScreen({required this.id});
+  const BeneficiaryDetailsScreen({super.key, required this.id});
 
   @override
   State<BeneficiaryDetailsScreen> createState() {
@@ -45,11 +46,39 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
     }
   }
 
+  Future<void> gotoEdit() async {
+    if (_beneficiary == null) return;
+    final updated = await Navigator.push<Beneficiary>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditBeneficiaryScreen(beneficiary: _beneficiary!),
+      ),
+    );
+    if (!mounted || updated == null) return;
+
+    setState(() {
+      _beneficiary = updated;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Beneficiary Details')),
-      body: _buildBody(),
+    return PopScope<Beneficiary>(
+      canPop: false,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Beneficiary Details'),
+          actions: [
+            if (_beneficiary != null)
+              IconButton(icon: const Icon(Icons.edit), onPressed: gotoEdit),
+          ],
+        ),
+        body: _buildBody(),
+      ),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.pop(context, _beneficiary);
+      },
     );
   }
 

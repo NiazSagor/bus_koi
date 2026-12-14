@@ -86,3 +86,25 @@ Future<Beneficiary> createBeneficiary(Beneficiary beneficiary) async {
     throw Exception('Failed to create beneficiary');
   }
 }
+
+Future<Beneficiary> updateBeneficiary(Beneficiary beneficiary) async {
+  final url = Uri.parse(
+    "https://jsonplaceholder.typicode.com/users/${beneficiary.id}",
+  );
+  final response = await http
+      .put(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(beneficiary.toJson()),
+      )
+      .timeout(const Duration(seconds: 10));
+
+  if (response.statusCode == 200) {
+    return Beneficiary.fromJson(jsonDecode(response.body));
+  } else {
+    throw Exception("");
+  }
+}

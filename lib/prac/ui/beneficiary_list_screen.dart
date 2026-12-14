@@ -86,13 +86,24 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
           isThreeLine: true,
           title: Text(p.name),
           subtitle: Text(p.address),
-          onTap: () {
-            Navigator.push(
+          onTap: () async {
+            final updated = await Navigator.push<Beneficiary>(
               context,
               MaterialPageRoute(
                 builder: (context) => BeneficiaryDetailsScreen(id: p.id),
               ),
             );
+
+            if (!mounted || updated == null) return;
+
+            setState(() {
+              final index = _beneficiaries.indexWhere(
+                (b) => b.id == updated.id,
+              );
+              if (index != -1) {
+                _beneficiaries[index] = updated;
+              }
+            });
           },
         );
       },
