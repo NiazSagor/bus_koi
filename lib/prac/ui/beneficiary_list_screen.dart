@@ -14,6 +14,15 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
   bool _isLoading = false;
   String? _error;
 
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +51,20 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
     }
   }
 
+  List<Beneficiary> get _filteredBeneficiaries {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _beneficiaries;
+    final queryDigits = query.replaceAll(RegExp(r'\D'), '');
+    final result = _beneficiaries.where((person) {
+      final nameMatch = person.name.toLowerCase().contains(query);
+      final phoneMatch = person.phone.toLowerCase().contains(query);
+      final digits = person.phone.replaceAll(RegExp(r'\D'), '');
+      final matched = queryDigits.isNotEmpty && queryDigits.contains(digits);
+      return nameMatch || phoneMatch || matched;
+    });
+    return result.toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -50,11 +73,42 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
         onPressed: _goToAddBeneficiary,
         child: const Icon(Icons.add),
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: TextField(
+              onChanged: ((value) {
+                setState(() {
+                  _searchQuery = value;
+                });
+              }),
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: "Search by name or phone...",
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = "";
+                          });
+                        },
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
     );
   }
 
-  Widget? _buildBody() {
+  Widget _buildBody() {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -78,11 +132,19 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
       return const Center(child: Text('No beneficiaries found'));
     }
 
+    final filtered = _filteredBeneficiaries;
+
+    if (filtered.isEmpty) {
+      return Center(child: Text("No matches for $_searchQuery"));
+    }
+
     return ListView.builder(
-      itemCount: _beneficiaries.length,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: filtered.length,
       itemBuilder: (context, index) {
-        final p = _beneficiaries[index];
+        final p = filtered[index];
         return ListTile(
+          key: ValueKey(p.id),
           isThreeLine: true,
           title: Text(p.name),
           subtitle: Text(p.address),
