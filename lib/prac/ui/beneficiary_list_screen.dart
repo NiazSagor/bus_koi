@@ -14,6 +14,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
   List<Beneficiary> _beneficiaries = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  bool _isRefreshing = false;
   bool _hasMore = true;
   int _currentPage = 1;
   String? _error;
@@ -43,12 +44,18 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
     }
   }
 
-  Future<void> _loadInitialBeneficiaries() async {
+  Future<void> _loadInitialBeneficiaries({
+    bool showFullScreenLoader = false,
+  }) async {
+    if (_isRefreshing) return;
+
     setState(() {
-      _isLoading = true;
+      if (showFullScreenLoader) {
+        _isLoading = true;
+      } else {
+        _isRefreshing = true;
+      }
       _error = null;
-      _currentPage = 1;
-      _hasMore = true;
     });
 
     try {
@@ -56,20 +63,23 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
       if (!mounted) return;
       setState(() {
         _beneficiaries = list;
+        _currentPage = 1;
         _hasMore = list.length == _pageSize;
         _isLoading = false;
+        _isRefreshing = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;
+        _isRefreshing = false;
       });
     }
   }
 
   Future<void> _loadMoreBeneficiaries() async {
-    if (_isLoading || _isLoadingMore || !_hasMore) return;
+    if (_isLoading || _isLoadingMore || !_hasMore || _isRefreshing) return;
     if (_searchQuery.trim().isNotEmpty) return;
 
     setState(() {
@@ -92,28 +102,6 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
         _isLoadingMore = false;
       });
     } catch (e) {}
-  }
-
-  Future<void> _loadBeneficiaries() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      final list = await fetchBeneficiaries();
-      if (!mounted) return;
-      setState(() {
-        _beneficiaries = list;
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
-    }
   }
 
   List<Beneficiary> get _filteredBeneficiaries {
@@ -194,79 +182,102 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
     }
 
     if (_beneficiaries.isEmpty) {
-      return const Center(child: Text('No beneficiaries found'));
+      return RefreshIndicator(
+        onRefresh: () => _loadInitialBeneficiaries(showFullScreenLoader: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: 200),
+            Center(child: Text('No beneficiaries found')),
+          ],
+        ),
+      );
     }
 
     final filtered = _filteredBeneficiaries;
 
     if (filtered.isEmpty) {
-      return Center(child: Text("No matches for $_searchQuery"));
+      return RefreshIndicator(
+        onRefresh: () => _loadInitialBeneficiaries(showFullScreenLoader: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: 200),
+            Center(child: Text("No matches for $_searchQuery")),
+          ],
+        ),
+      );
     }
 
     final showFooter = _searchQuery.trim().isEmpty;
 
-    return ListView.builder(
-      controller: _scrollController,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: filtered.length + (showFooter ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (showFooter && index == filtered.length) {
-          if (_isLoadingMore) {
+    return RefreshIndicator(
+      onRefresh: () => _loadInitialBeneficiaries(showFullScreenLoader: false),
+      child: ListView.builder(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        itemCount: filtered.length + (showFooter ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (showFooter && index == filtered.length) {
+            if (_isLoadingMore) {
+              return const Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            if (_hasMore) {
+              return Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Center(
+                  child: OutlinedButton(
+                    onPressed: _loadMoreBeneficiaries,
+                    child: const Text("Load More"),
+                  ),
+                ),
+              );
+            }
+
             return const Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: Text("No more beneficiaries")),
             );
           }
 
-          if (_hasMore) {
-            return Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Center(
-                child: OutlinedButton(
-                  onPressed: _loadMoreBeneficiaries,
-                  child: const Text("Load More"),
+          final p = filtered[index];
+          return ListTile(
+            key: ValueKey(p.id),
+            isThreeLine: true,
+            title: Text(p.name),
+            subtitle: Text(p.address),
+            onTap: () async {
+              final updated = await Navigator.push<BeneficiaryDetailResult>(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => BeneficiaryDetailsScreen(id: p.id),
                 ),
-              ),
-            );
-          }
+              );
 
-          return const Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Center(child: Text("No more beneficiaries")),
-          );
-        }
+              if (!mounted || updated == null) return;
 
-        final p = filtered[index];
-        return ListTile(
-          key: ValueKey(p.id),
-          isThreeLine: true,
-          title: Text(p.name),
-          subtitle: Text(p.address),
-          onTap: () async {
-            final updated = await Navigator.push<BeneficiaryDetailResult>(
-              context,
-              MaterialPageRoute(
-                builder: (context) => BeneficiaryDetailsScreen(id: p.id),
-              ),
-            );
-
-            if (!mounted || updated == null) return;
-
-            setState(() {
-              if (updated.deleted) {
-                _beneficiaries.removeWhere((b) => b.id == updated.updated!.id);
-              } else if (updated.updated != null) {
-                final index = _beneficiaries.indexWhere(
-                  (b) => b.id == updated.updated!.id,
-                );
-                if (index != -1) {
-                  _beneficiaries[index] = updated.updated!;
+              setState(() {
+                if (updated.deleted) {
+                  _beneficiaries.removeWhere(
+                    (b) => b.id == updated.updated!.id,
+                  );
+                } else if (updated.updated != null) {
+                  final index = _beneficiaries.indexWhere(
+                    (b) => b.id == updated.updated!.id,
+                  );
+                  if (index != -1) {
+                    _beneficiaries[index] = updated.updated!;
+                  }
                 }
-              }
-            });
-          },
-        );
-      },
+              });
+            },
+          );
+        },
+      ),
     );
   }
 
