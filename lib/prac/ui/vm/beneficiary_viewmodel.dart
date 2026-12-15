@@ -1,0 +1,141 @@
+import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
+import 'package:flutter/material.dart';
+
+class BeneficiaryViewmodel extends ChangeNotifier {
+  final BeneficiaryRepository _repository;
+
+  BeneficiaryViewmodel(this._repository);
+
+  static const int _pageSize = 5;
+
+  List<Beneficiary> _beneficiaries = [];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _isRefreshing = false;
+  bool _hasMore = true;
+  int _currentPage = 1;
+  String _searchQuery = '';
+  String? _error;
+  bool _isDisposed = false;
+
+  List<Beneficiary> get beneficiaries => _beneficiaries;
+  bool get isLoading => _isLoading;
+  bool get isLoadingMore => _isLoadingMore;
+  bool get isRefreshing => _isRefreshing;
+  bool get hasMore => _hasMore;
+  String? get error => _error;
+  String get searchQuery => _searchQuery;
+  bool get hasAnyBeneficiaries => _beneficiaries.isNotEmpty;
+
+  List<Beneficiary> get _filteredBeneficiaries {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _beneficiaries;
+    final queryDigits = query.replaceAll(RegExp(r'\D'), '');
+    final result = _beneficiaries.where((person) {
+      final nameMatch = person.name.toLowerCase().contains(query);
+      final phoneMatch = person.phone.toLowerCase().contains(query);
+      final digits = person.phone.replaceAll(RegExp(r'\D'), '');
+      final matched = queryDigits.isNotEmpty && queryDigits.contains(digits);
+      return nameMatch || phoneMatch || matched;
+    });
+    return result.toList();
+  }
+
+  void setSearchQuery(String value) {
+    _searchQuery = value;
+    _safeNotify();
+  }
+
+  Future<String?> loadInitialBeneficiaries({
+    bool showFullScreenLoader = false,
+  }) async {
+    if (_isRefreshing) return null;
+
+    if (showFullScreenLoader) {
+      _isLoading = true;
+    } else {
+      _isRefreshing = true;
+    }
+    _error = null;
+
+    try {
+      final list = await _repository.fetchBeneficiaries(
+        limit: _pageSize,
+        page: 1,
+      );
+      _beneficiaries = list;
+      _currentPage = 1;
+      _hasMore = list.length == _pageSize;
+      _isLoading = false;
+      _isRefreshing = false;
+      _safeNotify();
+      return null;
+    } catch (e) {
+      _isLoading = false;
+      _isRefreshing = false;
+      if (_beneficiaries.isEmpty) {
+        _error = e.toString();
+      }
+      _safeNotify();
+      return e.toString();
+    }
+  }
+
+  Future<String?> loadMore() async {
+    if (_isLoading || _isRefreshing || _isLoadingMore || !_hasMore) return null;
+    if (_searchQuery.trim().isNotEmpty) return null;
+
+    _isLoadingMore = true;
+    _safeNotify();
+
+    final nextPage = _currentPage + 1;
+
+    try {
+      final moreItems = await _repository.fetchBeneficiaries(
+        page: nextPage,
+        limit: _pageSize,
+      );
+      _currentPage = nextPage;
+      _beneficiaries.addAll(moreItems);
+      _hasMore = moreItems.length == _pageSize;
+      _isLoadingMore = false;
+      _safeNotify();
+      return null;
+    } catch (e) {
+      _isLoadingMore = false;
+      _safeNotify();
+      return 'Failed to load more: $e';
+    }
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void updateLocally(Beneficiary updated) {
+    int index = _beneficiaries.indexWhere((b) => b.id == updated.id);
+    if (index != -1) {
+      _beneficiaries[index] = updated;
+      _safeNotify();
+    }
+  }
+
+  void insertLocally(Beneficiary beneficiary) {
+    _beneficiaries.insert(0, beneficiary);
+    _safeNotify();
+  }
+
+  void deleteLocally(int id) {
+    _beneficiaries.removeWhere((b) => b.id == id);
+    _safeNotify();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
