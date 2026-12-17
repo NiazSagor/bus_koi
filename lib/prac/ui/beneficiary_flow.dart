@@ -6,6 +6,7 @@ import 'package:bus_koi/prac/ui/beneficiary_list_screen.dart';
 import 'package:bus_koi/prac/ui/edit_beneficiary_screen.dart';
 import 'package:bus_koi/prac/ui/vm/beneficiary_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class BeneficiaryRoutes {
@@ -42,6 +43,8 @@ class _BeneficiaryFlowState extends State<BeneficiaryFlow> {
             nestedNav.pop();
           } else if (Navigator.of(context).canPop()) {
             Navigator.of(context).pop();
+          } else {
+            SystemNavigator.pop();
           }
         },
         child: Navigator(
