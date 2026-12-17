@@ -57,7 +57,30 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
     final vm = context.watch<BeneficiaryViewmodel>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Beneficiary List')),
+      appBar: AppBar(
+        title: const Text('Beneficiary List'),
+        actions: [
+          if (vm.pendingSyncCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Chip(
+                label: Text('${vm.pendingSyncCount} pending'),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          IconButton(
+            tooltip: 'Sync now',
+            onPressed: vm.isSyncing ? null : () => vm.syncNow(),
+            icon: vm.isSyncing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _goToAddBeneficiary,
         child: const Icon(Icons.add),

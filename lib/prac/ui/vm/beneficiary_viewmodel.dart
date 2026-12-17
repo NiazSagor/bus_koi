@@ -1,11 +1,31 @@
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
+import 'package:bus_koi/prac/repo/beneficiary_sync_service.dart';
 import 'package:flutter/material.dart';
 
 class BeneficiaryViewmodel extends ChangeNotifier {
   final BeneficiaryRepository _repository;
+  final BeneficiarySyncService _syncService;
+  final bool _ownsSyncService;
 
-  BeneficiaryViewmodel(this._repository);
+  BeneficiaryViewmodel(
+    this._repository, {
+    BeneficiarySyncService? syncService,
+    bool enablePeriodicSync = true,
+  }) : _ownsSyncService = syncService == null,
+       _syncService =
+           syncService ??
+           BeneficiarySyncService(
+             repository: _repository,
+             localDb: _repository.localDb,
+           ) {
+    _syncService.onDataChanged = _reloadFromLocalCache;
+    _syncService.addListener(_safeNotify);
+    _syncService.refreshPendingCount();
+    if (enablePeriodicSync) {
+      _syncService.startPeriodicSync();
+    }
+  }
 
   static const int _pageSize = 5;
 
@@ -27,6 +47,23 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   String? get error => _error;
   String get searchQuery => _searchQuery;
   bool get hasAnyBeneficiaries => _beneficiaries.isNotEmpty;
+  bool get isSyncing => _syncService.isSyncing;
+  int get pendingSyncCount => _syncService.pendingCount;
+  DateTime? get lastSyncedAt => _syncService.lastSyncedAt;
+  String? get syncError => _syncService.lastError;
+
+  Future<void> syncNow() => _syncService.syncNow();
+
+  Future<void> _reloadFromLocalCache() async {
+    if (_isDisposed) return;
+    try {
+      final cached = await _repository.getCachedBeneficiaries();
+      _beneficiaries = cached;
+      _safeNotify();
+    } catch (_) {
+      // Ignore local reload failures during background sync.
+    }
+  }
 
   List<Beneficiary> get _filteredBeneficiaries {
     final query = _searchQuery.trim().toLowerCase();
@@ -163,23 +200,31 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   Future<Beneficiary> createBeneficiary(Beneficiary draft) async {
     final created = await _repository.createBeneficiary(draft);
     insertLocally(created);
+    await _syncService.refreshPendingCount();
     return created;
   }
 
   Future<Beneficiary> updateBeneficiary(Beneficiary draft) async {
     final updated = await _repository.updateBeneficiary(draft);
     updateLocally(updated);
+    await _syncService.refreshPendingCount();
     return updated;
   }
 
   Future<void> deleteBeneficiary(int id) async {
     await _repository.deleteBeneficiary(id);
     deleteLocally(id);
+    await _syncService.refreshPendingCount();
   }
 
   @override
   void dispose() {
     _isDisposed = true;
+    _syncService.removeListener(_safeNotify);
+    _syncService.onDataChanged = null;
+    if (_ownsSyncService) {
+      _syncService.dispose();
+    }
     super.dispose();
   }
 }

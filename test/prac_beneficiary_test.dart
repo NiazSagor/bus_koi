@@ -148,37 +148,110 @@ class _FakeHttpClientResponse extends Stream<List<int>>
 }
 
 class _FakeBeneficiaryLocalDb extends BeneficiaryLocalDb {
-  final Map<int, Beneficiary> _store = {};
+  final Map<int, LocalBeneficiaryRecord> _localStore = {};
+  final Map<int, Beneficiary> _remoteStore = {};
 
   @override
-  Future<List<Beneficiary>> getAll() async => _store.values.toList();
+  Future<List<Beneficiary>> getAll() async => _localStore.values
+      .where((r) => r.syncStatus != SyncStatus.pendingDelete)
+      .map((r) => r.beneficiary)
+      .toList();
 
   @override
-  Future<Beneficiary?> getById(int id) async => _store[id];
+  Future<List<LocalBeneficiaryRecord>> getAllLocalRecords() async =>
+      _localStore.values.toList();
+
+  @override
+  Future<List<Beneficiary>> getAllRemote() async =>
+      _remoteStore.values.toList();
+
+  @override
+  Future<Beneficiary?> getById(int id) async {
+    final rec = _localStore[id];
+    if (rec == null || rec.syncStatus == SyncStatus.pendingDelete) return null;
+    return rec.beneficiary;
+  }
+
+  @override
+  Future<LocalBeneficiaryRecord?> getLocalRecordById(int id) async =>
+      _localStore[id];
+
+  @override
+  Future<int> nextTempId() async {
+    if (_localStore.isEmpty) return -1;
+    final minId = _localStore.keys.reduce((a, b) => a < b ? a : b);
+    return (minId < 0 ? minId : 0) - 1;
+  }
+
+  @override
+  Future<int> getPendingCount() async =>
+      _localStore.values.where((r) => r.isPending).length;
 
   @override
   Future<void> upsertAll(
     List<Beneficiary> items, {
     bool replaceAll = false,
   }) async {
-    if (replaceAll) _store.clear();
+    if (replaceAll) {
+      _localStore.removeWhere((_, r) => r.syncStatus == SyncStatus.synced);
+    }
     for (final item in items) {
-      _store[item.id] = item;
+      _localStore[item.id] = LocalBeneficiaryRecord(
+        beneficiary: item,
+        syncStatus: SyncStatus.synced,
+      );
     }
   }
 
   @override
-  Future<void> upsert(Beneficiary item) async {
-    _store[item.id] = item;
+  Future<void> replaceRemoteAll(List<Beneficiary> items) async {
+    _remoteStore.clear();
+    for (final item in items) {
+      _remoteStore[item.id] = item;
+    }
+  }
+
+  @override
+  Future<void> upsert(
+    Beneficiary item, {
+    SyncStatus syncStatus = SyncStatus.synced,
+  }) async {
+    _localStore[item.id] = LocalBeneficiaryRecord(
+      beneficiary: item,
+      syncStatus: syncStatus,
+    );
+  }
+
+  @override
+  Future<void> upsertRemote(Beneficiary item) async {
+    _remoteStore[item.id] = item;
+  }
+
+  @override
+  Future<void> replaceLocalId(int oldTempId, Beneficiary created) async {
+    _localStore.remove(oldTempId);
+    _localStore[created.id] = LocalBeneficiaryRecord(
+      beneficiary: created,
+      syncStatus: SyncStatus.synced,
+    );
+    _remoteStore[created.id] = created;
   }
 
   @override
   Future<void> deleteById(int id) async {
-    _store.remove(id);
+    _localStore.remove(id);
   }
 
   @override
-  Future<void> clear() async => _store.clear();
+  Future<void> deleteRemoteById(int id) async {
+    _remoteStore.remove(id);
+  }
+
+  @override
+  Future<void> clear() async {
+    _localStore.clear();
+    _remoteStore.clear();
+  }
 
   @override
   Future<void> close() async {}
