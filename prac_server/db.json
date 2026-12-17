@@ -1,0 +1,60 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "name": "Leanne Graham",
+      "email": "leanne@example.com",
+      "phone": "1-770-736-8031",
+      "address": "Kulas Light, Gwenborough"
+    },
+    {
+      "id": 2,
+      "name": "Ervin Howell",
+      "email": "ervin@example.com",
+      "phone": "010-692-6593",
+      "address": "Victor Plains, Wisokyburgh"
+    },
+    {
+      "id": 3,
+      "name": "Clementine Bauch",
+      "email": "clementine@example.com",
+      "phone": "1-463-123-4447",
+      "address": "Douglas Extension, McKenziehaven"
+    },
+    {
+      "id": 4,
+      "name": "Patricia Lebsack",
+      "email": "patricia@example.com",
+      "phone": "493-170-9623",
+      "address": "Hoeger Mall, South Elvis"
+    },
+    {
+      "id": 5,
+      "name": "Chelsey Dietrich",
+      "email": "chelsey@example.com",
+      "phone": "254-954-1289",
+      "address": "Skiles Walks, Roscoeview"
+    },
+    {
+      "id": 6,
+      "name": "Dennis Schulist",
+      "email": "dennis@example.com",
+      "phone": "1-477-935-8478",
+      "address": "Norberto Crossing, South Christy"
+    },
+    {
+      "id": 7,
+      "name": "Kurtis Weissnat",
+      "email": "kurtis@example.com",
+      "phone": "210-067-6132",
+      "address": "Rex Trail, Howemouth"
+    },
+    {
+      "id": 8,
+      "name": "Nicholas Runolfsdottir",
+      "email": "nicholas@example.com",
+      "phone": "586-493-6943",
+      "address": "Ellsworth Summit, Aliyaview"
+    }
+  ]
+}

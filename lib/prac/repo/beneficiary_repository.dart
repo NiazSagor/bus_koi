@@ -10,7 +10,7 @@ class BeneficiaryRepository {
 
   final BeneficiaryLocalDb _localDb;
 
-  static const _baseUrl = 'https://jsonplaceholder.typicode.com/users';
+  static const _baseUrl = 'http://localhost:3000/users';
 
   Future<List<Beneficiary>> getCachedBeneficiaries() => _localDb.getAll();
   Future<List<Beneficiary>> fetchBeneficiaries({
@@ -48,10 +48,14 @@ class BeneficiaryRepository {
 
   Future<Beneficiary> createBeneficiary(Beneficiary beneficiary) async {
     final url = Uri.parse(_baseUrl);
+    final payload = beneficiary.toJson();
+    if (beneficiary.id == 0) {
+      payload.remove('id');
+    }
     final response = await http.post(
       url,
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(beneficiary.toJson()),
+      body: jsonEncode(payload),
     );
     if (response.statusCode == 201) {
       final created = Beneficiary.fromJson(jsonDecode(response.body));
