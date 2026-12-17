@@ -1,24 +1,32 @@
 import 'dart:convert';
 
 import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/repo/beneficiary_local_db.dart';
 import 'package:http/http.dart' as http;
 
 class BeneficiaryRepository {
+  BeneficiaryRepository({BeneficiaryLocalDb? localDb})
+    : _localDb = localDb ?? BeneficiaryLocalDb();
+
+  final BeneficiaryLocalDb _localDb;
+
   static const _baseUrl = 'https://jsonplaceholder.typicode.com/users';
+
+  Future<List<Beneficiary>> getCachedBeneficiaries() => _localDb.getAll();
   Future<List<Beneficiary>> fetchBeneficiaries({
     int limit = 5,
     int page = 1,
   }) async {
-    final url = Uri.parse(
-      '$_baseUrl?_page=$page&_limit=$limit',
-    );
+    final url = Uri.parse('$_baseUrl?_page=$page&_limit=$limit');
     final response = await http
         .get(url, headers: {'Accept': 'application/json'})
         .timeout(const Duration(seconds: 10));
 
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);
-      return data.map((json) => Beneficiary.fromJson(json)).toList();
+      final items = data.map((json) => Beneficiary.fromJson(json)).toList();
+      await _localDb.upsertAll(items, replaceAll: page == 1);
+      return items;
     } else {
       throw Exception('Failed to load beneficiaries');
     }
@@ -30,7 +38,9 @@ class BeneficiaryRepository {
         .get(url, headers: {'Accept': 'application/json'})
         .timeout(const Duration(seconds: 10));
     if (response.statusCode == 200) {
-      return Beneficiary.fromJson(jsonDecode(response.body));
+      final beneficiary = Beneficiary.fromJson(jsonDecode(response.body));
+      await _localDb.upsert(beneficiary);
+      return beneficiary;
     } else {
       throw Exception('Failed to load beneficiary');
     }
@@ -44,16 +54,16 @@ class BeneficiaryRepository {
       body: jsonEncode(beneficiary.toJson()),
     );
     if (response.statusCode == 201) {
-      return Beneficiary.fromJson(jsonDecode(response.body));
+      final created = Beneficiary.fromJson(jsonDecode(response.body));
+      await _localDb.upsert(created);
+      return created;
     } else {
       throw Exception('Failed to create beneficiary');
     }
   }
 
   Future<Beneficiary> updateBeneficiary(Beneficiary beneficiary) async {
-    final url = Uri.parse(
-      "$_baseUrl/${beneficiary.id}",
-    );
+    final url = Uri.parse("$_baseUrl/${beneficiary.id}");
     final response = await http
         .put(
           url,
@@ -66,7 +76,9 @@ class BeneficiaryRepository {
         .timeout(const Duration(seconds: 10));
 
     if (response.statusCode == 200) {
-      return Beneficiary.fromJson(jsonDecode(response.body));
+      final updated = Beneficiary.fromJson(jsonDecode(response.body));
+      await _localDb.upsert(updated);
+      return updated;
     } else {
       throw Exception("");
     }
@@ -84,5 +96,6 @@ class BeneficiaryRepository {
         'Failed to delete beneficiary (Status: ${response.statusCode})',
       );
     }
+    await _localDb.deleteById(id);
   }
 }

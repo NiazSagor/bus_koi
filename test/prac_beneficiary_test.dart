@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/repo/beneficiary_local_db.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
 import 'package:bus_koi/prac/ui/beneficiary_flow.dart';
 import 'package:flutter/material.dart';
@@ -145,6 +147,43 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeBeneficiaryLocalDb extends BeneficiaryLocalDb {
+  final Map<int, Beneficiary> _store = {};
+
+  @override
+  Future<List<Beneficiary>> getAll() async => _store.values.toList();
+
+  @override
+  Future<Beneficiary?> getById(int id) async => _store[id];
+
+  @override
+  Future<void> upsertAll(
+    List<Beneficiary> items, {
+    bool replaceAll = false,
+  }) async {
+    if (replaceAll) _store.clear();
+    for (final item in items) {
+      _store[item.id] = item;
+    }
+  }
+
+  @override
+  Future<void> upsert(Beneficiary item) async {
+    _store[item.id] = item;
+  }
+
+  @override
+  Future<void> deleteById(int id) async {
+    _store.remove(id);
+  }
+
+  @override
+  Future<void> clear() async => _store.clear();
+
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
   testWidgets('Adding a beneficiary pops back and inserts into list', (
     tester,
@@ -152,7 +191,7 @@ void main() {
     await HttpOverrides.runZoned(() async {
       await tester.pumpWidget(
         Provider<BeneficiaryRepository>(
-          create: (_) => BeneficiaryRepository(),
+          create: (_) => BeneficiaryRepository(localDb: _FakeBeneficiaryLocalDb()),
           child: const MaterialApp(home: BeneficiaryFlow()),
         ),
       );

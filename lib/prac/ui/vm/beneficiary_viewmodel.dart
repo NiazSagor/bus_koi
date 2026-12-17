@@ -59,6 +59,20 @@ class BeneficiaryViewmodel extends ChangeNotifier {
     }
     _error = null;
 
+    if (showFullScreenLoader && _beneficiaries.isEmpty) {
+      try {
+        final cached = await _repository.getCachedBeneficiaries();
+        if (cached.isNotEmpty) {
+          _beneficiaries = cached;
+          _isLoading = false;
+          _isRefreshing = true;
+          _safeNotify();
+        }
+      } catch (_) {
+        // Ignore cache read failures and fall back to network.
+      }
+    }
+
     try {
       final list = await _repository.fetchBeneficiaries(
         limit: _pageSize,
