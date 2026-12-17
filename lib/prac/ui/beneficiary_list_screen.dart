@@ -1,12 +1,11 @@
-import 'package:bus_koi/prac/model/beneficiary.dart';
-import 'package:bus_koi/prac/ui/add_beneficiary_screen.dart';
+import 'package:bus_koi/prac/ui/beneficiary_flow.dart';
 import 'package:bus_koi/prac/ui/vm/beneficiary_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'beneficiary_details_screen.dart';
-
 class BeneficiaryListScreen extends StatefulWidget {
+  const BeneficiaryListScreen({super.key});
+
   @override
   State<BeneficiaryListScreen> createState() => _BeneficiaryListScreenState();
 }
@@ -160,7 +159,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
           if (showFooter && index == filtered.length) {
             if (vm.isLoadingMore) {
               return const Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: EdgeInsets.all(16.0),
                 child: Center(child: CircularProgressIndicator()),
               );
             }
@@ -178,7 +177,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
             }
 
             return const Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.all(16.0),
               child: Center(child: Text("No more beneficiaries")),
             );
           }
@@ -189,20 +188,12 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
             isThreeLine: true,
             title: Text(p.name),
             subtitle: Text(p.address),
-            onTap: () async {
-              final updated = await Navigator.push<BeneficiaryDetailResult>(
+            onTap: () {
+              Navigator.pushNamed(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => BeneficiaryDetailsScreen(id: p.id),
-                ),
+                BeneficiaryRoutes.details,
+                arguments: p.id,
               );
-
-              if (!mounted || updated == null) return;
-              if (updated.deleted) {
-                vm.deleteLocally(updated.updated!.id);
-              } else if (updated.updated != null) {
-                vm.updateLocally(updated.updated!);
-              }
             },
           );
         },
@@ -210,13 +201,7 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
     );
   }
 
-  Future<void> _goToAddBeneficiary() async {
-    final benficiary = await Navigator.push<Beneficiary>(
-      context,
-      MaterialPageRoute(builder: (context) => AddBeneficiaryScreen()),
-    );
-
-    if (!mounted || benficiary == null) return;
-    context.read<BeneficiaryViewmodel>().insertLocally(benficiary);
+  void _goToAddBeneficiary() {
+    Navigator.pushNamed(context, BeneficiaryRoutes.add);
   }
 }

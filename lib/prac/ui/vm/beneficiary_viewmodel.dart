@@ -19,7 +19,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   String? _error;
   bool _isDisposed = false;
 
-  List<Beneficiary> get beneficiaries => _beneficiaries;
+  List<Beneficiary> get beneficiaries => _filteredBeneficiaries;
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
   bool get isRefreshing => _isRefreshing;
@@ -36,7 +36,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
       final nameMatch = person.name.toLowerCase().contains(query);
       final phoneMatch = person.phone.toLowerCase().contains(query);
       final digits = person.phone.replaceAll(RegExp(r'\D'), '');
-      final matched = queryDigits.isNotEmpty && queryDigits.contains(digits);
+      final matched = queryDigits.isNotEmpty && digits.contains(queryDigits);
       return nameMatch || phoneMatch || matched;
     });
     return result.toList();
@@ -131,6 +131,36 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   void deleteLocally(int id) {
     _beneficiaries.removeWhere((b) => b.id == id);
     _safeNotify();
+  }
+
+  Beneficiary? findById(int id) {
+    for (final beneficiary in _beneficiaries) {
+      if (beneficiary.id == id) return beneficiary;
+    }
+    return null;
+  }
+
+  Future<Beneficiary> fetchBeneficiary(int id) async {
+    final beneficiary = await _repository.fetchBeneficiary(id);
+    updateLocally(beneficiary);
+    return beneficiary;
+  }
+
+  Future<Beneficiary> createBeneficiary(Beneficiary draft) async {
+    final created = await _repository.createBeneficiary(draft);
+    insertLocally(created);
+    return created;
+  }
+
+  Future<Beneficiary> updateBeneficiary(Beneficiary draft) async {
+    final updated = await _repository.updateBeneficiary(draft);
+    updateLocally(updated);
+    return updated;
+  }
+
+  Future<void> deleteBeneficiary(int id) async {
+    await _repository.deleteBeneficiary(id);
+    deleteLocally(id);
   }
 
   @override

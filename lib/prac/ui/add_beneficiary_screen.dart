@@ -1,7 +1,11 @@
 import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/ui/vm/beneficiary_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class AddBeneficiaryScreen extends StatefulWidget {
+  const AddBeneficiaryScreen({super.key});
+
   @override
   State<AddBeneficiaryScreen> createState() => _AddBeneficiaryScreenState();
 }
@@ -41,9 +45,9 @@ class _AddBeneficiaryScreenState extends State<AddBeneficiaryScreen> {
         address: _addressController.text.trim(),
       );
 
-      final created = await createBeneficiary(draft);
+      await context.read<BeneficiaryViewmodel>().createBeneficiary(draft);
       if (!mounted) return;
-      Navigator.pop(context, created);
+      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() {

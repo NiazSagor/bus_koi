@@ -1,5 +1,7 @@
 import 'package:bus_koi/prac/model/beneficiary.dart';
+import 'package:bus_koi/prac/ui/vm/beneficiary_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class EditBeneficiaryScreen extends StatefulWidget {
   final Beneficiary beneficiary;
@@ -55,10 +57,10 @@ class _EditBeneficiaryScreenState extends State<EditBeneficiaryScreen> {
         address: _addressController.text.trim(),
       );
 
-      final updated = await updateBeneficiary(updatedDraft);
+      await context.read<BeneficiaryViewmodel>().updateBeneficiary(updatedDraft);
       if (!mounted) return;
 
-      Navigator.pop(context, updated);
+      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);

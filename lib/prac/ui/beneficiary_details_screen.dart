@@ -1,6 +1,8 @@
 import 'package:bus_koi/prac/model/beneficiary.dart';
-import 'package:bus_koi/prac/ui/edit_beneficiary_screen.dart';
+import 'package:bus_koi/prac/ui/beneficiary_flow.dart';
+import 'package:bus_koi/prac/ui/vm/beneficiary_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class BeneficiaryDetailsScreen extends StatefulWidget {
   final int id;
@@ -25,14 +27,14 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
     _loadBeneficiary();
   }
 
-  Future<void> _confirmAndDialog() async {
-    if (_beneficiary == null || _isDeleting) return;
+  Future<void> _confirmAndDialog(Beneficiary beneficiary) async {
+    if (_isDeleting) return;
 
-    final confirmed = await showDialog(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text("Delete Beneficiary"),
-        content: Text("are you sure you want to delete ${_beneficiary!.name}"),
+        content: Text("are you sure you want to delete ${beneficiary.name}"),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -47,17 +49,19 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
       ),
     );
 
-    if (!mounted || confirmed == null) return;
+    if (!mounted || confirmed != true) return;
 
     setState(() {
       _isDeleting = true;
     });
 
     try {
-      await deleteBeneficiary(_beneficiary!.id);
+      await context.read<BeneficiaryViewmodel>().deleteBeneficiary(
+        beneficiary.id,
+      );
       if (!mounted) return;
 
-      Navigator.pop(context, BeneficiaryDetailResult(deleted: true));
+      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
 
@@ -78,7 +82,9 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
     });
 
     try {
-      final beneficiary = await fetchBeneficiary(widget.id);
+      final beneficiary = await context
+          .read<BeneficiaryViewmodel>()
+          .fetchBeneficiary(widget.id);
       if (!mounted) return;
       setState(() {
         _beneficiary = beneficiary;
@@ -93,62 +99,54 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
     }
   }
 
-  Future<void> gotoEdit() async {
-    if (_beneficiary == null) return;
-    final updated = await Navigator.push<Beneficiary>(
+  void gotoEdit(Beneficiary beneficiary) {
+    Navigator.pushNamed(
       context,
-      MaterialPageRoute(
-        builder: (context) => EditBeneficiaryScreen(beneficiary: _beneficiary!),
-      ),
+      BeneficiaryRoutes.edit,
+      arguments: beneficiary,
     );
-    if (!mounted || updated == null) return;
-
-    setState(() {
-      _beneficiary = updated;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope<BeneficiaryDetailResult>(
-      canPop: false,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Beneficiary Details'),
-          actions: [
-            if (_beneficiary != null) ...[
-              IconButton(
-                icon: const Icon(Icons.edit),
-                onPressed: _isDeleting ? null : gotoEdit,
-              ),
-              IconButton(
-                onPressed: _isDeleting ? null : _confirmAndDialog,
-                icon: _isDeleting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.delete),
-              ),
-            ],
+    final beneficiary =
+        context.select<BeneficiaryViewmodel, Beneficiary?>(
+          (vm) => vm.findById(widget.id),
+        ) ??
+        _beneficiary;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Beneficiary Details'),
+        actions: [
+          if (beneficiary != null) ...[
+            IconButton(
+              icon: const Icon(Icons.edit),
+              onPressed: _isDeleting ? null : () => gotoEdit(beneficiary),
+            ),
+            IconButton(
+              onPressed: _isDeleting ? null : () => _confirmAndDialog(beneficiary),
+              icon: _isDeleting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.delete),
+            ),
           ],
-        ),
-        body: _buildBody(),
+        ],
       ),
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        Navigator.pop(context, BeneficiaryDetailResult(updated: _beneficiary));
-      },
+      body: _buildBody(beneficiary),
     );
   }
 
-  Widget _buildBody() {
-    if (_isLoading) {
-      return Center(child: CircularProgressIndicator());
+  Widget _buildBody(Beneficiary? beneficiary) {
+    if (_isLoading && beneficiary == null) {
+      return const Center(child: CircularProgressIndicator());
     }
 
-    if (_error != null) {
+    if (_error != null && beneficiary == null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -164,7 +162,7 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
       );
     }
 
-    final p = _beneficiary!;
+    final p = beneficiary!;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -181,11 +179,4 @@ class _BeneficiaryDetailsScreenState extends State<BeneficiaryDetailsScreen> {
       ),
     );
   }
-}
-
-class BeneficiaryDetailResult {
-  final Beneficiary? updated;
-  final bool deleted;
-
-  BeneficiaryDetailResult({this.updated, this.deleted = false});
 }

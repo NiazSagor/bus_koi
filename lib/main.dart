@@ -13,6 +13,7 @@ import 'package:bus_koi/features/community/data/mock_community_repository.dart';
 import 'package:bus_koi/features/settings/presentation/app_settings_provider.dart';
 import 'package:bus_koi/features/settings/presentation/locale_provider.dart';
 import 'package:bus_koi/firebase_options.dart';
+import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
 
 /// Flip to false once `flutterfire configure` has wired up a real Firebase
 /// project. While true, the app runs entirely on in-memory seeded data
@@ -64,6 +65,7 @@ class BusKoiApp extends StatelessWidget {
         ),
         Provider<LocationService>(create: (_) => LocationService()),
         Provider<ConnectivityService>(create: (_) => ConnectivityService()),
+        Provider<BeneficiaryRepository>(create: (_) => BeneficiaryRepository()),
       ],
       child: Consumer2<LocaleProvider, AppSettingsProvider>(
         builder: (context, locale, settings, _) {

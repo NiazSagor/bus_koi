@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:bus_koi/prac/ui/beneficiary_list_screen.dart';
+import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
+import 'package:bus_koi/prac/ui/beneficiary_flow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 class _FakeHttpClient implements HttpClient {
   @override
@@ -148,7 +150,12 @@ void main() {
     tester,
   ) async {
     await HttpOverrides.runZoned(() async {
-      await tester.pumpWidget(MaterialApp(home: BeneficiaryListScreen()));
+      await tester.pumpWidget(
+        Provider<BeneficiaryRepository>(
+          create: (_) => BeneficiaryRepository(),
+          child: const MaterialApp(home: BeneficiaryFlow()),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.add));
