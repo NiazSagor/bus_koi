@@ -1,3 +1,4 @@
+import 'package:bus_koi/core/services/connectivity_service.dart';
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
 import 'package:bus_koi/prac/ui/add_beneficiary_screen.dart';
@@ -33,6 +34,7 @@ class _BeneficiaryFlowState extends State<BeneficiaryFlow> {
     return ChangeNotifierProvider(
       create: (context) => BeneficiaryViewmodel(
         context.read<BeneficiaryRepository>(),
+        connectivityService: context.read<ConnectivityService>(),
       )..loadInitialBeneficiaries(showFullScreenLoader: true),
       child: PopScope(
         canPop: false,

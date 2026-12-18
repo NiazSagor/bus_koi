@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bus_koi/core/services/connectivity_service.dart';
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_local_db.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
@@ -9,11 +10,20 @@ class BeneficiarySyncService extends ChangeNotifier {
   BeneficiarySyncService({
     required BeneficiaryRepository repository,
     required BeneficiaryLocalDb localDb,
+    ConnectivityService? connectivityService,
   }) : _repository = repository,
-       _localDb = localDb;
+       _localDb = localDb {
+    if (connectivityService != null) {
+      _connectivitySubscription = connectivityService.onStatusChange().listen(
+        _handleConnectivityChange,
+      );
+    }
+  }
 
   final BeneficiaryRepository _repository;
   final BeneficiaryLocalDb _localDb;
+  StreamSubscription<bool>? _connectivitySubscription;
+  bool? _wasOnline;
 
   Timer? _timer;
   bool _isSyncing = false;
@@ -41,6 +51,16 @@ class BeneficiarySyncService extends ChangeNotifier {
   void stopPeriodicSync() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  // Only sync on the offline -> online edge, not on every status event
+  // (e.g. switching wifi -> mobile data while already online).
+  void _handleConnectivityChange(bool isOnline) {
+    final cameOnline = isOnline && _wasOnline == false;
+    _wasOnline = isOnline;
+    if (cameOnline) {
+      syncNow();
+    }
   }
 
   Future<void> refreshPendingCount() async {
@@ -180,6 +200,7 @@ class BeneficiarySyncService extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     stopPeriodicSync();
+    _connectivitySubscription?.cancel();
     super.dispose();
   }
 }

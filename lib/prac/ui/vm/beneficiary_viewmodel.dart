@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bus_koi/core/services/connectivity_service.dart';
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
 import 'package:bus_koi/prac/repo/beneficiary_sync_service.dart';
@@ -13,6 +14,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   BeneficiaryViewmodel(
     this._repository, {
     BeneficiarySyncService? syncService,
+    ConnectivityService? connectivityService,
     bool enablePeriodicSync = true,
   }) : _ownsSyncService = syncService == null,
        _syncService =
@@ -20,6 +22,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
            BeneficiarySyncService(
              repository: _repository,
              localDb: _repository.localDb,
+             connectivityService: connectivityService,
            ) {
     _syncService.onDataChanged = _reloadFromLocalCache;
     _syncService.addListener(_safeNotify);

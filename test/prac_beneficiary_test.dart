@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bus_koi/core/services/connectivity_service.dart';
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_local_db.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
@@ -297,8 +298,14 @@ void main() {
     final serverState = _FakeServerState();
     await HttpOverrides.runZoned(() async {
       await tester.pumpWidget(
-        Provider<BeneficiaryRepository>(
-          create: (_) => BeneficiaryRepository(localDb: _FakeBeneficiaryLocalDb()),
+        MultiProvider(
+          providers: [
+            Provider<BeneficiaryRepository>(
+              create: (_) =>
+                  BeneficiaryRepository(localDb: _FakeBeneficiaryLocalDb()),
+            ),
+            Provider<ConnectivityService>(create: (_) => ConnectivityService()),
+          ],
           child: const MaterialApp(home: BeneficiaryFlow()),
         ),
       );
