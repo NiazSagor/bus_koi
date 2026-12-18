@@ -127,7 +127,10 @@ class BeneficiaryRepository {
   }
 
   /// Offline-first create: saves immediately to `local_beneficiaries` as
-  /// `pendingCreate` with a temporary negative ID, then attempts remote sync.
+  /// `pendingCreate` with a temporary negative ID. Pushing to the server is
+  /// left entirely to [BeneficiarySyncService] — pushing here too would race
+  /// the periodic sync and could POST the same draft twice, creating two
+  /// server records for one create.
   Future<Beneficiary> createBeneficiary(Beneficiary beneficiary) async {
     final tempId = await _localDb.nextTempId();
     final localDraft = beneficiary.copyWith(
@@ -136,19 +139,13 @@ class BeneficiaryRepository {
       updatedAt: DateTime.now().toUtc(),
     );
     await _localDb.upsert(localDraft, syncStatus: SyncStatus.pendingCreate);
-
-    try {
-      final created = await pushCreateRemote(localDraft);
-      await _localDb.replaceLocalId(tempId, created);
-      return created;
-    } catch (_) {
-      // Offline or server error: keep `pendingCreate` in local DB for sync.
-      return localDraft;
-    }
+    return localDraft;
   }
 
   /// Offline-first update: saves immediately to `local_beneficiaries` as
-  /// `pendingUpdate` (or keeps `pendingCreate` if not yet on server).
+  /// `pendingUpdate` (or keeps `pendingCreate` if not yet on server). The
+  /// push to the server is handled by [BeneficiarySyncService], same as
+  /// [createBeneficiary], to keep remote writes on a single, serialized path.
   Future<Beneficiary> updateBeneficiary(Beneficiary beneficiary) async {
     final existing = await _localDb.getLocalRecordById(beneficiary.id);
     final isPendingCreate =
@@ -163,25 +160,11 @@ class BeneficiaryRepository {
           : SyncStatus.pendingUpdate,
     );
 
-    if (isPendingCreate) {
-      return localDraft;
-    }
-
-    try {
-      final updated = await pushUpdateRemote(
-        localDraft.copyWith(version: localDraft.version + 1),
-      );
-      await _localDb.upsert(updated, syncStatus: SyncStatus.synced);
-      await _localDb.upsertRemote(updated);
-      return updated;
-    } catch (_) {
-      // Offline or server error: keep `pendingUpdate` in local DB for sync.
-      return localDraft;
-    }
+    return localDraft;
   }
 
   /// Offline-first delete: removes immediately if `pendingCreate`, otherwise
-  /// marks as `pendingDelete` tombstone and attempts remote delete.
+  /// marks as `pendingDelete` tombstone for [BeneficiarySyncService] to push.
   Future<void> deleteBeneficiary(int id) async {
     final existing = await _localDb.getLocalRecordById(id);
     if (existing?.syncStatus == SyncStatus.pendingCreate || id < 0) {
@@ -194,14 +177,6 @@ class BeneficiaryRepository {
         existing.beneficiary.copyWith(updatedAt: DateTime.now().toUtc()),
         syncStatus: SyncStatus.pendingDelete,
       );
-    }
-
-    try {
-      await pushDeleteRemote(id);
-      await _localDb.deleteById(id);
-      await _localDb.deleteRemoteById(id);
-    } catch (_) {
-      // Offline or server error: tombstone stays `pendingDelete` for sync.
     }
   }
 }

@@ -25,6 +25,9 @@ truth for *what* the app should do.
 - Run the E2E smoke flow (against `kUseMockData`'s seeded data, on a booted emulator/simulator with the
   app installed): `maestro test .maestro/ride_along_flow.yaml` — see comments in that file for required
   location-permission/geo setup via `adb`.
+- Run the local practice REST server (needed for `lib/prac`, see below): `npx --yes json-server@0.17.4
+  prac_server/db.json --port 3000`, then `adb reverse tcp:3000 tcp:3000` per connected device — full
+  details in `prac_server/README.md`.
 
 ### JDK gotcha
 
@@ -95,6 +98,27 @@ The map on the community screen (`lib/features/community/presentation/community_
 requiring a Google Cloud billing account/API key for an MVP. No API key or config needed; it renders
 out of the box. The public OSM tile server has a fair-use policy, fine for dev/demo, but a paid tile
 provider (MapTiler, Stadia Maps, etc.) should replace it before any real production traffic.
+
+### `lib/prac`: unrelated offline-first sync practice module
+
+`lib/prac` is a self-contained practice feature (a `Beneficiary` CRUD list/detail flow) used to learn
+offline-first sync patterns — it is not part of the Bus Koi product and has its own REST backend,
+separate from Firebase/RTDB:
+
+- `beneficiary_repository.dart` talks to a local `json-server` instance (`http://localhost:3000/users`,
+  served from `prac_server/db.json`; see `prac_server/README.md` for `adb reverse` setup) instead of
+  Firebase.
+- `beneficiary_local_db.dart` (sqflite) keeps two tables, `local_beneficiaries` and
+  `remote_beneficiaries` — a "Device Twin": the local table holds the user's possibly-offline edits
+  tagged with a `sync_status` (`synced` / `pendingCreate` / `pendingUpdate` / `pendingDelete`), and the
+  remote table mirrors the last-known server state.
+- `beneficiary_sync_service.dart` reconciles the two twins on a periodic timer using Last-Write-Wins
+  (`updatedAt` comparison): local pending changes are pushed if newer than the remote `updatedAt`,
+  otherwise the remote copy wins and overwrites local.
+- Reached from `main.dart` via `BeneficiaryFlow`/`BeneficiaryRepository` provider wiring, independent of
+  the Bus Koi `home`/`community`/`settings` features and routes.
+
+Tests: `test/prac_beneficiary_test.dart`.
 
 ### Localization
 

@@ -19,6 +19,7 @@ class BeneficiarySyncService extends ChangeNotifier {
   bool _isSyncing = false;
   bool _isDisposed = false;
   int _pendingCount = 0;
+  Set<int> _pendingIds = {};
   DateTime? _lastSyncedAt;
   String? _lastError;
 
@@ -26,6 +27,7 @@ class BeneficiarySyncService extends ChangeNotifier {
 
   bool get isSyncing => _isSyncing;
   int get pendingCount => _pendingCount;
+  Set<int> get pendingIds => _pendingIds;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   String? get lastError => _lastError;
 
@@ -42,6 +44,7 @@ class BeneficiarySyncService extends ChangeNotifier {
   }
 
   Future<void> refreshPendingCount() async {
+    _pendingIds = await _localDb.getPendingIds();
     _pendingCount = await _localDb.getPendingCount();
     _safeNotify();
   }
@@ -50,7 +53,12 @@ class BeneficiarySyncService extends ChangeNotifier {
   /// 1. Pull latest server snapshot -> update `remote_beneficiaries`.
   /// 2. Compare `local_beneficiaries` vs `remote_beneficiaries` using LWW (`updatedAt`).
   /// 3. Push local winners (`pendingCreate`, `pendingUpdate`, `pendingDelete`).
-  /// 4. If anything was pushed, immediately re-fetch all latest entries from server.
+  ///
+  /// Deliberately no immediate re-fetch-and-reconcile after pushing: the push
+  /// loop already leaves `local_beneficiaries` fully correct on its own, and
+  /// step 1 of the *next* `syncNow()` call (periodic, or triggered right
+  /// after the next create/update/delete) does a full fresh fetch anyway, so
+  /// anything an extra reconcile here would catch gets caught then instead.
   Future<void> syncNow() async {
     if (_isSyncing) return;
 
@@ -130,38 +138,27 @@ class BeneficiarySyncService extends ChangeNotifier {
       }
 
       // 3. Push scheduled local winners to server.
-      var pushedAny = false;
-
       for (final draft in toCreate) {
         final created = await _repository.pushCreateRemote(draft);
         await _localDb.replaceLocalId(draft.id, created);
-        pushedAny = true;
       }
 
       for (final draft in toUpdate) {
         final updated = await _repository.pushUpdateRemote(draft);
         await _localDb.upsert(updated, syncStatus: SyncStatus.synced);
-        pushedAny = true;
       }
 
       for (final id in toDelete) {
         await _repository.pushDeleteRemote(id);
         await _localDb.deleteById(id);
         await _localDb.deleteRemoteById(id);
-        pushedAny = true;
-      }
-
-      // 4. After pushing, immediately fetch all latest entries from server.
-      if (pushedAny) {
-        final latestSnapshot = await _repository.fetchAllRemoteBeneficiaries();
-        await _localDb.replaceRemoteAll(latestSnapshot);
-        await _reconcileSyncedLocalWithRemote(latestSnapshot);
       }
 
       _lastSyncedAt = DateTime.now();
     } catch (e) {
       _lastError = e.toString();
     } finally {
+      _pendingIds = await _localDb.getPendingIds();
       _pendingCount = await _localDb.getPendingCount();
       _isSyncing = false;
       _safeNotify();
@@ -171,32 +168,6 @@ class BeneficiarySyncService extends ChangeNotifier {
 
   bool _isRemoteNewer(Beneficiary local, Beneficiary remote) {
     return remote.updatedAt.isAfter(local.updatedAt);
-  }
-
-  Future<void> _reconcileSyncedLocalWithRemote(
-    List<Beneficiary> remoteItems,
-  ) async {
-    final localRecords = await _localDb.getAllLocalRecords();
-    final localMap = {
-      for (final record in localRecords) record.beneficiary.id: record,
-    };
-    final remoteMap = {for (final item in remoteItems) item.id: item};
-
-    for (final local in localRecords) {
-      if (local.syncStatus != SyncStatus.synced) continue;
-      final remote = remoteMap[local.beneficiary.id];
-      if (remote == null) {
-        await _localDb.deleteById(local.beneficiary.id);
-      } else if (!local.beneficiary.hasSameContent(remote)) {
-        await _localDb.upsert(remote, syncStatus: SyncStatus.synced);
-      }
-    }
-
-    for (final remote in remoteItems) {
-      if (!localMap.containsKey(remote.id)) {
-        await _localDb.upsert(remote, syncStatus: SyncStatus.synced);
-      }
-    }
   }
 
   void _safeNotify() {

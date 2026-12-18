@@ -206,10 +206,26 @@ class _BeneficiaryListScreenState extends State<BeneficiaryListScreen> {
           }
 
           final p = filtered[index];
+          final isPending = vm.isPending(p.id);
           return ListTile(
             key: ValueKey(p.id),
             isThreeLine: true,
-            title: Text(p.name),
+            title: Row(
+              children: [
+                Flexible(child: Text(p.name)),
+                if (isPending) ...[
+                  const SizedBox(width: 8),
+                  const Text(
+                    'unsynced',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange,
+                    ),
+                  ),
+                ],
+              ],
+            ),
             subtitle: Text(p.address),
             onTap: () {
               Navigator.pushNamed(

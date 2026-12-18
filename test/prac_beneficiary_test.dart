@@ -10,21 +10,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+/// Tracks "server" state across requests so a GET after a POST reflects
+/// what was just created — matching how `json-server` actually behaves.
+/// (A GET that always answered `[]` regardless of prior POSTs made the sync
+/// service's post-push reconciliation wrongly conclude a just-created
+/// record had been deleted remotely, and delete it locally.)
+class _FakeServerState {
+  final List<Map<String, dynamic>> items = [];
+  int nextId = 11;
+}
+
 class _FakeHttpClient implements HttpClient {
-  @override
-  Future<HttpClientRequest> getUrl(Uri url) async => _FakeHttpClientRequest(200, '[]');
+  _FakeHttpClient(this._state);
+
+  final _FakeServerState _state;
 
   @override
-  Future<HttpClientRequest> postUrl(Uri url) async => _FakeHttpClientRequest(
-    201,
-    jsonEncode({
-      'id': 11,
-      'name': 'Alice',
-      'email': 'alice@example.com',
-      'phone': '123456',
-      'address': '123 Main St',
-    }),
-  );
+  Future<HttpClientRequest> getUrl(Uri url) async =>
+      _FakeHttpClientRequest(200, () => jsonEncode(_state.items));
+
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async =>
+      _FakeHttpClientRequest(201, null, onRequestBody: (body) {
+        final decoded = jsonDecode(body) as Map<String, dynamic>;
+        final created = {...decoded, 'id': _state.nextId++};
+        _state.items.add(created);
+        return jsonEncode(created);
+      });
 
   @override
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
@@ -42,10 +54,13 @@ class _FakeHttpClient implements HttpClient {
 }
 
 class _FakeHttpClientRequest implements HttpClientRequest {
-  _FakeHttpClientRequest(this.statusCode, this.responseBody);
+  _FakeHttpClientRequest(this.statusCode, this._staticBody, {this.onRequestBody});
 
   final int statusCode;
-  final String responseBody;
+  final String Function()? _staticBody;
+  final String Function(String requestBody)? onRequestBody;
+
+  final List<int> _requestBytes = [];
 
   @override
   final HttpHeaders headers = _FakeHttpHeaders();
@@ -69,16 +84,24 @@ class _FakeHttpClientRequest implements HttpClientRequest {
   int contentLength = -1;
 
   @override
-  void add(List<int> data) {}
-
-  @override
-  Future<void> addStream(Stream<List<int>> stream) async {
-    await stream.drain<void>();
+  void add(List<int> data) {
+    _requestBytes.addAll(data);
   }
 
   @override
-  Future<HttpClientResponse> close() async =>
-      _FakeHttpClientResponse(statusCode, responseBody);
+  Future<void> addStream(Stream<List<int>> stream) async {
+    await for (final chunk in stream) {
+      _requestBytes.addAll(chunk);
+    }
+  }
+
+  @override
+  Future<HttpClientResponse> close() async {
+    final responseBody = onRequestBody != null
+        ? onRequestBody!(utf8.decode(_requestBytes))
+        : _staticBody!.call();
+    return _FakeHttpClientResponse(statusCode, responseBody);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -188,6 +211,12 @@ class _FakeBeneficiaryLocalDb extends BeneficiaryLocalDb {
       _localStore.values.where((r) => r.isPending).length;
 
   @override
+  Future<Set<int>> getPendingIds() async => _localStore.values
+      .where((r) => r.isPending)
+      .map((r) => r.beneficiary.id)
+      .toSet();
+
+  @override
   Future<void> upsertAll(
     List<Beneficiary> items, {
     bool replaceAll = false,
@@ -261,6 +290,11 @@ void main() {
   testWidgets('Adding a beneficiary pops back and inserts into list', (
     tester,
   ) async {
+    // One shared state for the whole test: `createHttpClient` below runs
+    // again for every `HttpClient()` package:http constructs (once per
+    // top-level http.get/post call), so a state created inside it would be
+    // a fresh, empty one each time instead of a shared fake "server".
+    final serverState = _FakeServerState();
     await HttpOverrides.runZoned(() async {
       await tester.pumpWidget(
         Provider<BeneficiaryRepository>(
@@ -301,6 +335,6 @@ void main() {
 
       expect(find.text('Beneficiary List'), findsOneWidget);
       expect(find.text('Alice'), findsOneWidget);
-    }, createHttpClient: (_) => _FakeHttpClient());
+    }, createHttpClient: (_) => _FakeHttpClient(serverState));
   });
 }

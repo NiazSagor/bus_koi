@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bus_koi/prac/model/beneficiary.dart';
 import 'package:bus_koi/prac/repo/beneficiary_repository.dart';
 import 'package:bus_koi/prac/repo/beneficiary_sync_service.dart';
@@ -49,6 +51,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
   bool get hasAnyBeneficiaries => _beneficiaries.isNotEmpty;
   bool get isSyncing => _syncService.isSyncing;
   int get pendingSyncCount => _syncService.pendingCount;
+  bool isPending(int id) => _syncService.pendingIds.contains(id);
   DateTime? get lastSyncedAt => _syncService.lastSyncedAt;
   String? get syncError => _syncService.lastError;
 
@@ -201,6 +204,11 @@ class BeneficiaryViewmodel extends ChangeNotifier {
     final created = await _repository.createBeneficiary(draft);
     insertLocally(created);
     await _syncService.refreshPendingCount();
+    // Push promptly rather than waiting for the next periodic tick. Routing
+    // the push through the sync service (instead of pushing here too) keeps
+    // every remote write behind its single `_isSyncing` gate, so this can't
+    // race the periodic timer into double-creating the record on the server.
+    unawaited(_syncService.syncNow());
     return created;
   }
 
@@ -208,6 +216,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
     final updated = await _repository.updateBeneficiary(draft);
     updateLocally(updated);
     await _syncService.refreshPendingCount();
+    unawaited(_syncService.syncNow());
     return updated;
   }
 
@@ -215,6 +224,7 @@ class BeneficiaryViewmodel extends ChangeNotifier {
     await _repository.deleteBeneficiary(id);
     deleteLocally(id);
     await _syncService.refreshPendingCount();
+    unawaited(_syncService.syncNow());
   }
 
   @override

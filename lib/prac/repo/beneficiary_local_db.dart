@@ -186,6 +186,17 @@ class BeneficiaryLocalDb {
     return (minId < 0 ? minId : 0) - 1;
   }
 
+  Future<Set<int>> getPendingIds() async {
+    final db = await _getDb();
+    final rows = await db.query(
+      _localTable,
+      columns: ['id'],
+      where: 'sync_status != ?',
+      whereArgs: [SyncStatus.synced.name],
+    );
+    return rows.map((row) => row['id'] as int).toSet();
+  }
+
   Future<int> getPendingCount() async {
     final db = await _getDb();
     final rows = await db.rawQuery(
@@ -201,6 +212,14 @@ class BeneficiaryLocalDb {
   }) async {
     final db = await _getDb();
     await db.transaction((txn) async {
+      final pendingRows = await txn.query(
+        _localTable,
+        columns: ['id'],
+        where: 'sync_status != ?',
+        whereArgs: [SyncStatus.synced.name],
+      );
+      final pendingIds = pendingRows.map((row) => row['id'] as int).toSet();
+
       if (replaceAll) {
         await txn.delete(
           _localTable,
@@ -210,6 +229,9 @@ class BeneficiaryLocalDb {
       }
       final batch = txn.batch();
       for (final item in items) {
+        // Don't clobber a local pending edit/delete with the server's stale
+        // copy; the twin sync in BeneficiarySyncService owns reconciling those.
+        if (pendingIds.contains(item.id)) continue;
         batch.insert(
           _localTable,
           _toLocalRow(item, SyncStatus.synced),
